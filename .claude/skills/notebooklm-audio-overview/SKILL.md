@@ -113,6 +113,21 @@ uv run --quiet --script tools/audio_overview.py --spec @<spec.json のパス>
 スクリプトが `fatal` を返したり異常終了したりしても、ジョブは台帳に残っている。原因を報告し、
 直せるもの（例: 認証の復旧に失敗してサインインが要る）はユーザーに伝える。工程を MCP ツールで手作業で続けない。
 
+### 認証の復旧に失敗したとき
+
+`fatal` が認証の失敗（`RequiredCookieValidationError`、`Missing required cookies`、`AuthError`、`login failed` など）なら、
+コマンドを調べ直さず、次をそのままユーザーに案内する。`notebooklm` は PATH に無いので、必ず `uvx` 経由の形で書く。
+
+```bash
+uvx --from 'notebooklm-py[mcp,browser]' notebooklm login --fresh
+```
+
+- スクリプトの自動復旧は `--fresh` なしの同じコマンドを実行済みで、それが失敗している。`--fresh` なしをもう一度案内しない。
+- `--fresh` は NotebookLM 用 Chromium のプロファイル（`~/.notebooklm/profiles/default/browser_profile`）を削除し、
+  Google のサインイン画面からやり直す。普段の Chrome には影響しない。プロファイルを消すので、エージェントは実行せずユーザーに頼む。
+- 出力に `Missing required cookies` の警告が無ければ成功。まだ出るなら `--browser chrome` を足した形を案内する。
+- サインインできたら「キューを処理して」と頼めばジョブを再開できる、と添える。
+
 ## 3. 報告
 
 日本語で簡潔に、処理したジョブ（残っていたジョブの分も含む）ごとに:
