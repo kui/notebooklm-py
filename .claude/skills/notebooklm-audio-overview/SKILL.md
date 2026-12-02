@@ -30,7 +30,8 @@ URLだけが渡されたら、確認せずに既定値でそのまま最後ま�
 - 容量不足ならジョブを `waiting_quota` で残し、同じ実行の残りのジョブも生成は試さない
   （容量制限の応答なのに受け付けられた場合も、残りのジョブは試さない）。
 - ノートブック数の上限に当たったら、音声概要を聞き終えたもの → 音声の無いものの順に古いノートブックを10件削除して
-  作り直す（`tools/notebook_cleanup.py`）。未再生・途中のものは消さない。消せるものが無ければ `waiting_notebook_slot` で保留にする。
+  作り直す（`tools/notebook_cleanup.py`）。それらが1件も無いときは、未再生・途中のものを古い順に10件削除する。
+  生成中・予約済みのものは消さない。消せるものが無ければ `waiting_notebook_slot` で保留にする。
 - 認証切れ（`AuthError`、`rpc_code=16` の `RPCError`、開くときの `CSRF token not found`）は、
   `notebooklm login` で取り直して1回だけ自動復旧を試みる。NotebookLM の操作はライブラリを直接使い、MCP は使わない。
 
@@ -138,10 +139,11 @@ uvx --from 'notebooklm-py[mcp,browser]' notebooklm login --fresh
 - `expanded` に `note` があれば、そのページと理由（元記事をソースにしなかった）
 - 音声概要の形式・長さ・言語
 - 生成の状態: `started`（NotebookLM 側で待機中／作成中。`deferred` なら「後で生成」で予約済みで、枠が回復すると NotebookLM が生成する）／`waiting_quota`（容量不足で保留。
-  後で「キューを処理して」と頼めば再開。自動では再開しない）／`waiting_notebook_slot`（ノートブック数の上限で、消してよい＝聞き終えた
-  ノートブックが無いので保留。どれかを聞き終えてから「キューを処理して」と頼めば再開）／`failed`・`error`（理由）
+  後で「キューを処理して」と頼めば再開。自動では再開しない）／`waiting_notebook_slot`（ノートブック数の上限で、消せる
+  ノートブックが無いので保留。NotebookLM の画面でどれかを消してから「キューを処理して」と頼めば再開）／`failed`・`error`（理由）
 - `lease_lost` のジョブ、空のノートブックが残った可能性（`possible_orphan_notebook_at` / `previous_create_unconfirmed`）があれば
-- ノートブック上限で古いノートブックを削除した場合は、その一覧（`deleted_notebooks` のタイトルと id）
+- ノートブック上限で古いノートブックを削除した場合は、その一覧（`deleted_notebooks` のタイトルと id）。
+  `playback` が `unplayed`・`in_progress` のものは、聞いていない音声概要を消したと分かるように書く
 - `checked` のうち `generation_failed`・`deleted` のもの（生成失敗を検知した／削除されていた）。`completed` は件数だけ。
   生成失敗があれば「失敗したものを再試行して」と頼めば再試行する旨を添える
 - `open_jobs` が1以上なら、その件数（「キューを処理して」と頼めば処理する旨を添える）

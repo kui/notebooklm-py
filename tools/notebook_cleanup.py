@@ -11,7 +11,9 @@
 - 未完了ジョブ（jobs/*.json で state が started / failed 以外）が使っている notebook_id は除く。
 - 残りの再生状況を audio_playback.py で調べ、音声概要を聞き終えたもの（played）→ 完成した音声概要が
   無いもの（no_audio）→ 生成に失敗したもの（failed）の順に、それぞれ created_at の古い順に並べ、先頭から --count 件（既定 10）を削除する。
-- 未再生・途中まで再生・生成中・状況を取れなかったノートブックは消さない。消せるものが1件も無ければ
+- 上の3種類が1件も無いときだけ、未再生・途中まで再生のものを created_at の古い順に --count 件削除する
+  （聞いていない音声概要が消える。上限に達したまま新しいノートブックを作れないよりは、古いものを捨てる）。
+- 生成中・予約済み・状況を取れなかったノートブックは消さない。消せるものが1件も無ければ
   {"status": "nothing_deletable"} を返す。
 
 同時実行への備え:
@@ -57,6 +59,7 @@ STATE_PATH = JOBS_DIR / ".cleanup.json"
 COOLDOWN_SECONDS = 5 * 60
 LOCK_TIMEOUT = 300.0
 TERMINAL = {"started", "generation_failed", "failed"}
+UNLISTENED = {"unplayed", "in_progress"}
 
 IS_WINDOWS = os.name == "nt"
 
@@ -136,13 +139,20 @@ def record_cleanup(deleted: list[dict]) -> None:
 
 
 def pick(entries: list[dict], protected: set[str], count: int) -> list[dict]:
-    """audio_playback.report_for() の結果から削除するものを選ぶ。聞き終えたもの → 音声の無いもの → 生成に失敗したもの、各々古い順。"""
-    candidates = [
-        e for e in entries if e["status"] in audio_playback.DELETABLE and e["notebook_id"] not in protected and e["created_at"]
-    ]
+    """audio_playback.report_for() の結果から削除するものを選ぶ。
+
+    聞き終えたもの → 音声の無いもの → 生成に失敗したもの、各々古い順。
+    それらが1件も無いときだけ、未再生・途中のものを古い順に選ぶ。
+    """
+    usable = [e for e in entries if e["notebook_id"] not in protected and e["created_at"]]
     order = {"played": 0, "no_audio": 1, "failed": 2}
-    candidates.sort(key=lambda e: (order[e["status"]], e["created_at"]))
-    return candidates[:count]
+    finished = [e for e in usable if e["status"] in audio_playback.DELETABLE]
+    if finished:
+        finished.sort(key=lambda e: (order[e["status"]], e["created_at"]))
+        return finished[:count]
+    unlistened = [e for e in usable if e["status"] in UNLISTENED]
+    unlistened.sort(key=lambda e: e["created_at"])
+    return unlistened[:count]
 
 
 async def run(count: int, dry_run: bool) -> dict:
