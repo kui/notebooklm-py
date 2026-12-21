@@ -16,6 +16,10 @@
 - 生成中・予約済み・状況を取れなかったノートブックは消さない。消せるものが1件も無ければ
   {"status": "nothing_deletable"} を返す。
 
+再生済みだけの削除（--played）:
+- 保護するもの以外の played のノートブックを、件数の上限なしで全部削除する（--count は使わない）。
+  上限に当たったときの掃除ではないので、クールダウンの判定も記録もしない（played でなくなるまで何度実行しても同じ結果）。
+
 同時実行への備え:
 - jobs/.cleanup.lock のプロセス間ロックの中で、一覧の取得から削除までを行う。
 - 直近 COOLDOWN_SECONDS 以内に他の実行が掃除を済ませていれば、何も消さずに
@@ -26,6 +30,7 @@ audio_overview.py からは、認証切れの復旧付きでクライアント�
 
 使い方（出力は stdout に1行の JSON）:
   notebook_cleanup.py [--count N] [--dry-run]
+  notebook_cleanup.py --played [--dry-run]            再生済みのノートブックをすべて削除する
 終了コード: 0 成功（recently_cleaned を含む）/ 1 失敗
 """
 
@@ -155,25 +160,35 @@ def pick(entries: list[dict], protected: set[str], count: int) -> list[dict]:
     return unlistened[:count]
 
 
-async def run(count: int, dry_run: bool) -> dict:
+def pick_played(entries: list[dict], protected: set[str]) -> list[dict]:
+    """再生済み（played）のノートブックを、作成日の古い順にすべて選ぶ。"""
+    played = [e for e in entries if e["status"] == "played" and e["notebook_id"] not in protected]
+    played.sort(key=lambda e: e["created_at"] or "")
+    return played
+
+
+async def run(count: int, dry_run: bool, played_only: bool = False) -> dict:
     async with NotebookLMClient.from_storage() as client:
 
         async def do(op: Callable[[NotebookLMClient], Awaitable[Any]]) -> Any:
             return await op(client)
 
-        return await run_with(do, count, dry_run)
+        return await run_with(do, count, dry_run, played_only)
 
 
-async def run_with(do: Do, count: int, dry_run: bool) -> dict:
+async def run_with(do: Do, count: int, dry_run: bool, played_only: bool = False) -> dict:
     with cleanup_lock():
         age = last_cleanup_age()
-        if not dry_run and age is not None and age < COOLDOWN_SECONDS:
+        if not played_only and not dry_run and age is not None and age < COOLDOWN_SECONDS:
             return {"status": "recently_cleaned", "seconds_ago": round(age)}
 
         notebooks = await do(lambda c: c.notebooks.list())
         protected = protected_notebook_ids()
         entries = await audio_playback.report_for(do, [nb for nb in notebooks if nb.id not in protected])
-        targets = pick(entries, protected, count)
+        if played_only:
+            targets = pick_played(entries, protected)
+        else:
+            targets = pick(entries, protected, count)
         summary = [
             {"id": e["notebook_id"], "title": e["title"], "created_at": e["created_at"], "playback": e["status"]}
             for e in targets
@@ -196,7 +211,7 @@ async def run_with(do: Do, count: int, dry_run: bool) -> dict:
                 deleted.append(nb)
             except NotebookLMError as exc:
                 errors.append({**nb, "error": f"{type(exc).__name__}: {exc}"})
-        if deleted:
+        if deleted and not played_only:
             record_cleanup(deleted)
         status = "deleted" if deleted else "nothing_deleted"
         return {"status": status, **base, "deleted": deleted, "errors": errors}
@@ -207,9 +222,10 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--count", type=int, default=10)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--played", action="store_true", help="再生済みのノートブックをすべて削除する（--count は無視）")
     args = parser.parse_args(argv)
     try:
-        out = asyncio.run(run(args.count, args.dry_run))
+        out = asyncio.run(run(args.count, args.dry_run, args.played))
     except Exception as exc:  # noqa: BLE001 - 呼び出し側には JSON で返す
         print(json.dumps({"status": "error", "error": f"{type(exc).__name__}: {exc}"}, ensure_ascii=False))
         return 1

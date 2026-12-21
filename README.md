@@ -120,10 +120,11 @@ NotebookLM は音声概要ごとの再生位置をサーバに持っている（
 uv run --quiet --script tools/audio_playback.py --status unplayed,in_progress
 ```
 
-`--mark-played` を付けると、再生済み（`played`）のノートブックの絵文字を ✅ にする（一覧では今の絵文字が分からないので、毎回付け直す）。
+再生済みのノートブックは、次ですべて削除する（確認なし・取り消し不可）。未完了ジョブが使っているものは消さない。
+`--dry-run` を付けると、消すものを一覧するだけで削除しない。
 
 ```bash
-uv run --quiet --script tools/audio_playback.py --status played --mark-played
+uv run --quiet --script tools/notebook_cleanup.py --played
 ```
 
 ### 同時実行とやり直し
