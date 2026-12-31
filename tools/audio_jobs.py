@@ -54,6 +54,8 @@ def default_jobs_dir() -> Path:
         out = subprocess.run(
             ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
             cwd=repo, capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL,
+            # コンソールの無い audio_url_handler.py から呼ばれても、黒い画面を出さない。
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except (OSError, subprocess.SubprocessError):
         return repo / "jobs"
