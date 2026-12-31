@@ -270,10 +270,9 @@ async def create_notebook(client: NotebookLMClient, title: str):
         limit = (await client.settings.get_account_limits()).notebook_limit
         if limit is None:
             raise
-        notebooks = await client.notebooks.list()
-        if not notebook_cleanup.is_full(notebooks, limit):
+        owned = sum(1 for nb in await client.notebooks.list() if nb.is_owner)
+        if owned < max(limit - 1, 0):
             raise
-        owned = sum(1 for nb in notebooks if nb.is_owner)
         raise NotebookLimitError(owned, limit=limit, original_error=e) from e
 
 

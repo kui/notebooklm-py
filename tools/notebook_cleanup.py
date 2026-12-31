@@ -143,15 +143,11 @@ def record_cleanup(deleted: list[dict]) -> None:
     os.replace(tmp, STATE_PATH)
 
 
-def is_full(notebooks: list, limit: int) -> bool:
-    """所有数が上限に達しているか。上限の1つ手前でも作成は拒否されうる。"""
-    return sum(1 for nb in notebooks if nb.is_owner) >= max(limit - 1, 0)
-
-
 async def has_room(do: Do) -> bool:
     """空きがあるか。上限を取れないときは、掃除を重ねないようにあるとみなす。"""
+    # create_notebook と違い1件の余裕を見ない。他の実行が1件だけ空けた直後に、重ねて消さないため。
     limit = (await do(lambda c: c.settings.get_account_limits())).notebook_limit
-    return limit is None or not is_full(await do(lambda c: c.notebooks.list()), limit)
+    return limit is None or sum(1 for nb in await do(lambda c: c.notebooks.list()) if nb.is_owner) < limit
 
 
 def pick(entries: list[dict], protected: set[str], count: int) -> list[dict]:

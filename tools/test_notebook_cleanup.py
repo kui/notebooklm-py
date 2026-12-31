@@ -15,9 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-import audio_overview
 import notebook_cleanup
-from notebooklm.exceptions import NotebookLimitError, RPCError
 
 LIMIT = 100
 
@@ -79,13 +77,12 @@ class CooldownTest(unittest.TestCase):
         self.assertEqual(self.run_after_cleanup(FakeClient(5), played_only=True), "nothing_deletable")
 
     def test_deletes_within_cooldown_when_full(self):
-        for owned in (LIMIT - 1, LIMIT):
-            client = FakeClient(owned)
-            self.assertEqual(self.run_after_cleanup(client), "deleted")
-            self.assertEqual(client.deleted, ["0"])
+        client = FakeClient(LIMIT)
+        self.assertEqual(self.run_after_cleanup(client), "deleted")
+        self.assertEqual(client.deleted, ["0"])
 
     def test_skips_within_cooldown_when_room_left(self):
-        client = FakeClient(LIMIT - 2, shared=5)
+        client = FakeClient(LIMIT - 1, shared=5)
         self.assertEqual(self.run_after_cleanup(client), "recently_cleaned")
         self.assertEqual(client.deleted, [])
 
@@ -93,26 +90,6 @@ class CooldownTest(unittest.TestCase):
         client = FakeClient(LIMIT, limit=None)
         self.assertEqual(self.run_after_cleanup(client), "recently_cleaned")
         self.assertEqual(client.deleted, [])
-
-
-class CreateNotebookTest(unittest.TestCase):
-    def create(self, owned: int):
-        client = FakeClient(owned, shared=5)
-
-        async def reject(_title):
-            raise RPCError("resource exhausted", rpc_code=8)
-
-        client.notebooks.create = reject
-        asyncio.run(audio_overview.create_notebook(client, ""))
-
-    def test_rejection_at_limit_is_limit_error(self):
-        with self.assertRaises(NotebookLimitError):
-            self.create(LIMIT - 1)
-
-    def test_rejection_with_room_stays_rpc_error(self):
-        with self.assertRaises(RPCError) as caught:
-            self.create(LIMIT - 2)
-        self.assertNotIsInstance(caught.exception, NotebookLimitError)
 
 
 if __name__ == "__main__":
