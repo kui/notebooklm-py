@@ -117,7 +117,7 @@ uv run --quiet --script tools/audio_overview.py --spec @<spec.json のパス>
 
 ### 認証の復旧に失敗したとき
 
-`fatal` が認証の失敗（`RequiredCookieValidationError`、`Missing required cookies`、`AuthError`、`login failed` など）なら、
+`fatal` かジョブの `error` が認証の失敗（`unauthenticated`、`RequiredCookieValidationError`、`Missing required cookies`、`AuthError`、`login failed` など）なら、
 次を `mcp__terminal__run_in_terminal`（ユーザーの PowerShell）で実行する。Bash ではサンドボックスで Chromium が起動できない。
 
 ```powershell
@@ -129,6 +129,7 @@ uvx --from 'notebooklm-py[mcp,browser]' notebooklm login --fresh
 - Chromium のウィンドウが開いたら、Google へのサインインだけをユーザーに頼み、出力に `Authentication saved to` が出るのを待つ（最長5分）。
 - `Missing required cookies` の警告が出たら、`--browser chrome` を足してやり直す。
 - 成功したら、頼まれるのを待たずに `--spec` なしで実行し、止まったジョブを再開する（残っているほかのジョブも処理される）。
+  `--adopt`・`--retry` の実行が止まったときは、同じオプションを付けて実行し直す。
 
 ## 3. 報告
 
