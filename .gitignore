@@ -12,3 +12,6 @@ jobs/
 .notebooklm/
 storage_state.json
 .env
+
+# Python のキャッシュ
+__pycache__/

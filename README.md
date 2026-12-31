@@ -109,6 +109,23 @@ uv run --quiet --script tools/audio_overview.py --adopt   # 音声の無い既�
 uv run --quiet --script tools/notebook_cleanup.py --dry-run
 ```
 
+### ブラウザのブックマークから作る（Windows）
+
+開いているページの音声概要を、Claude Code を使わずにブックマーク1回で作れる（Chrome と Vivaldi で確認）。最初に一度、次を実行して登録する。
+
+```bash
+uv run --quiet --script tools/audio_url_handler.py --register
+```
+
+表示された `javascript:` で始まる文字列を URL にしたブックマークを、ブラウザのブックマークバーに追加する。
+ページを開いてこのブックマークを押すと（ブラウザが確認を出したら許可する）、[tools/audio_url_handler.py](tools/audio_url_handler.py) が
+`audio_overview.py --input` を実行し、受け付けと結果を Windows の通知で知らせる。結果の通知を押すとノートブックが開く。
+
+- 1回押すごとに、1ページから1つのノートブックを既定値で作る。hn-summary のページは、スキルと同じく元記事と HN の URL に置き換える。
+- ブラウザの確認で「常に許可」を選ぶと、そのサイトは確認なしに音声概要を作れるようになる。信頼するサイトでだけ選ぶ。
+- 記録は `jobs/url_handler.log` に残る。
+- このリポジトリの場所を変えたら `--register` をやり直す。登録を消すときは `--unregister` を実行する。
+
 ### 再生状況
 
 NotebookLM は音声概要ごとの再生位置をサーバに持っている（Web でもスマートフォンのアプリでも、再生すると更新される）。
