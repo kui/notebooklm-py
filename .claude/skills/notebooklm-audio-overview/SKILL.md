@@ -117,20 +117,16 @@ uv run --quiet --script tools/audio_overview.py --spec @<spec.json のパス>
 
 ### 認証の復旧に失敗したとき
 
-スキルのスクリプトの出力で、`fatal` か `error` が認証の失敗（`unauthenticated`、`AuthFailed`、`AuthError`、`CSRF token not found`、`Missing required cookies` など）なら、
+スクリプトの `fatal` か `error` が認証の失敗（`unauthenticated`、`AuthFailed`、`AuthError`、`CSRF token not found`、`Missing required cookies` など）なら、
 次を `mcp__terminal__run_in_terminal`（ユーザーの PowerShell）で実行する。Bash ではサンドボックスで Chromium が起動できない。
 
 ```powershell
-uvx --from 'notebooklm-py[mcp,browser]' notebooklm login --fresh
+uvx --from 'notebooklm-py[mcp,browser]' notebooklm login
 ```
 
-- `--fresh` は NotebookLM 用 Chromium のプロファイルを消して、サインインからやり直す（普段の Chrome には影響しない）。
-  `--fresh` なしは、スクリプトが自動復旧で試して失敗している。ただし `notebook_cleanup.py` は自動復旧をしないので、
-  先に `--fresh` なしで実行し、失敗したときだけ `--fresh` を付ける。
-- Chromium のウィンドウが開いたら、Google へのサインインだけをユーザーに頼み、出力に `Authentication saved to` が出るのを待つ（最長5分）。
-- `Missing required cookies` の警告が出たら、`--browser chrome` を足してやり直す。
-- 成功したら、頼まれるのを待たずに、止まったコマンドを実行し直す。`--input`・`--spec` は外す
-  （ジョブは登録済みで、付けると二重に作る。残っているほかのジョブも処理される）。
+- Chromium のウィンドウでサインインを求められたら、その操作だけをユーザーに頼み、`Authentication saved to` が出るのを待つ（最長5分）。
+- 成功したら、止まったコマンドを `--input`・`--spec` を外して実行し直す（ジョブは登録済み。残っているほかのジョブも処理される）。
+- それでも認証で失敗したら、`--fresh`（保存済みのログインを消して、サインインからやり直す）を付けて、次は `--browser chrome` も付けてログインし直す。
 
 ## 3. 報告
 
