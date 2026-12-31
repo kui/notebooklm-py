@@ -18,7 +18,8 @@ URLだけが渡されたら、確認せずに既定値でそのまま最後ま�
 スクリプトがやること（参考。手で再現しない）:
 
 - 先にジョブ台帳（`jobs/<job_id>.json`）にジョブを作り、そのジョブだけを処理する。残っている未完了ジョブ（容量不足などで保留中のもの）には
-  触れない。それらを処理するのは「キューを処理して」と明示的に頼まれたとき（`--spec` なしの実行）だけ。
+  触れない。それらを処理するのは「キューを処理して」と明示的に頼まれたときと、
+  「認証の復旧に失敗したとき」の手順で復旧したとき（どちらも `--spec` なしの実行）だけ。
 - ノートブック作成 → ソース追加 → 処理完了待ち（最大5分）→ 音声概要の生成開始。生成の完了は待たず、ダウンロードもしない。
 - 実行のはじめに、生成を始めたジョブ（`started`）の結果を確かめる。生成に失敗していたら `generation_failed` にする。
   自動では再試行しない。「失敗したものを再試行して」と明示的に頼まれたとき（`--retry`）だけ、NotebookLM の「再試行」と同じ操作でやり直す。
@@ -112,22 +113,22 @@ uv run --quiet --script tools/audio_overview.py --spec @<spec.json のパス>
   取れなかったときは `null`
 
 スクリプトが `fatal` を返したり異常終了したりしても、ジョブは台帳に残っている。原因を報告し、
-直せるもの（例: 認証の復旧に失敗してサインインが要る）はユーザーに伝える。工程を MCP ツールで手作業で続けない。
+認証の失敗なら次の手順で復旧する。工程を MCP ツールで手作業で続けない。
 
 ### 認証の復旧に失敗したとき
 
 `fatal` が認証の失敗（`RequiredCookieValidationError`、`Missing required cookies`、`AuthError`、`login failed` など）なら、
-コマンドを調べ直さず、次をそのままユーザーに案内する。`notebooklm` は PATH に無いので、必ず `uvx` 経由の形で書く。
+次を `mcp__terminal__run_in_terminal`（ユーザーの PowerShell）で実行する。Bash ではサンドボックスで Chromium が起動できない。
 
-```bash
+```powershell
 uvx --from 'notebooklm-py[mcp,browser]' notebooklm login --fresh
 ```
 
-- スクリプトの自動復旧は `--fresh` なしの同じコマンドを実行済みで、それが失敗している。`--fresh` なしをもう一度案内しない。
-- `--fresh` は NotebookLM 用 Chromium のプロファイル（`~/.notebooklm/profiles/default/browser_profile`）を削除し、
-  Google のサインイン画面からやり直す。普段の Chrome には影響しない。プロファイルを消すので、エージェントは実行せずユーザーに頼む。
-- 出力に `Missing required cookies` の警告が無ければ成功。まだ出るなら `--browser chrome` を足した形を案内する。
-- サインインできたら「キューを処理して」と頼めばジョブを再開できる、と添える。
+- `--fresh` は NotebookLM 用 Chromium のプロファイルを消して、サインインからやり直す（普段の Chrome には影響しない）。
+  `--fresh` なしは、スクリプトが自動復旧で試して失敗している。
+- Chromium のウィンドウが開いたら、Google へのサインインだけをユーザーに頼み、出力に `Authentication saved to` が出るのを待つ（最長5分）。
+- `Missing required cookies` の警告が出たら、`--browser chrome` を足してやり直す。
+- 成功したら、頼まれるのを待たずに `--spec` なしで実行し、止まったジョブを再開する（残っているほかのジョブも処理される）。
 
 ## 3. 報告
 
