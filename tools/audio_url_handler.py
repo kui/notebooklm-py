@@ -147,8 +147,8 @@ def create_overview(url: str) -> dict:
     stdout = proc.stdout.decode("utf-8", "replace").strip()
     log(f"exit={proc.returncode} {stdout}")
     try:
-        return json.loads(stdout.splitlines()[-1])
-    except (IndexError, ValueError):
+        return json.loads(stdout)
+    except ValueError:
         stderr = proc.stderr.decode("utf-8", "replace").strip()
         log(f"stderr: {stderr}")
         return {"fatal": stderr[-200:] or f"終了コード {proc.returncode}"}

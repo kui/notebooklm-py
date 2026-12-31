@@ -8,8 +8,13 @@
 """
 
 import base64
+import json
+import subprocess
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+from pathlib import Path
+from unittest import mock
 
 import audio_url_handler as h
 
@@ -95,6 +100,25 @@ class Summarize(unittest.TestCase):
         noted = {"jobs": [{"outcome": "started"}], "expanded": [{"note": "x"}]}
         self.assertIn("元記事", h.summarize(noted)[1])
         self.assertNotIn("元記事", h.summarize({**noted, "expanded": [{"page": "x"}]})[1])
+
+
+class CreateOverview(unittest.TestCase):
+    def run_with(self, returncode: int, stdout: str, stderr: str = "") -> dict:
+        done = subprocess.CompletedProcess([], returncode, stdout.encode(), stderr.encode())
+        with (
+            tempfile.TemporaryDirectory() as d,
+            mock.patch.object(h, "LOG_PATH", Path(d) / "log"),
+            mock.patch.object(h.subprocess, "run", return_value=done),
+        ):
+            return h.create_overview("https://example.com/")
+
+    def test_reads_titles_with_unicode_line_separators(self):
+        out = {"jobs": [{"notebook_title": "a\u2028b\u0085c"}]}
+        self.assertEqual(self.run_with(0, json.dumps(out, ensure_ascii=False) + "\r\n"), out)
+
+    def test_reports_stderr_or_exit_code_without_json(self):
+        self.assertEqual(self.run_with(2, "", "boom"), {"fatal": "boom"})
+        self.assertIn("2", self.run_with(2, "")["fatal"])
 
 
 class Toast(unittest.TestCase):
