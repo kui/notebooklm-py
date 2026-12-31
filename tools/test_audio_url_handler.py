@@ -104,6 +104,10 @@ class Toast(unittest.TestCase):
         self.assertEqual(root.get("launch"), 'https://e/?a=1&b="2"')
         self.assertEqual(root.get("activationType"), "protocol")
 
+    def test_drops_characters_xml_cannot_hold(self):
+        root = ET.fromstring(h.toast_xml("\x00題", "\x1b[31merror\x1b[0m\t\n\ufffe\ud800😀", None))
+        self.assertEqual([t.text for t in root.iter("text")], ["題", "[31merror[0m\t\n😀"])
+
     def test_without_url_is_not_clickable(self):
         self.assertIsNone(ET.fromstring(h.toast_xml("a", "b", None)).get("launch"))
 

@@ -39,7 +39,8 @@ SCHEME_KEY = rf"Software\Classes\{SCHEME}"
 APP_KEY = rf"Software\Classes\AppUserModelId\{APP_ID}"
 LOG_PATH = jobs.JOBS_DIR / "url_handler.log"
 MAX_LINK = 8000
-TIMEOUT_SECONDS = 1800
+# XML に書けない文字。残すと通知が出ない（エラー文には、端末の色付けの ESC などが入りうる）。
+NOT_XML_RE = re.compile(r"[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 BOOKMARKLET = (
     f"javascript:void(location.href='{SCHEME}:'"
     "+btoa(location.href).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,''))"
@@ -112,13 +113,14 @@ def summarize(out: dict) -> tuple[str, str, str | None]:
 
 def toast_xml(title: str, body: str, url: str | None) -> str:
     launch = f' activationType="protocol" launch={quoteattr(url)}' if url else ""
+    title, body = (escape(NOT_XML_RE.sub("", s)) for s in (title, body))
     return (
         f'<toast{launch}><visual><binding template="ToastGeneric">'
-        f"<text>{escape(title)}</text><text>{escape(body)}</text></binding></visual></toast>"
+        f"<text>{title}</text><text>{body}</text></binding></visual></toast>"
     )
 
 
-def run_hidden(cmd: list[str], timeout: float, **env: str) -> subprocess.CompletedProcess:
+def run_hidden(cmd: list[str], timeout: float | None = None, **env: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         cmd, capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout, cwd=TOOLS.parent,
         env={**os.environ, **env}, creationflags=subprocess.CREATE_NO_WINDOW,
@@ -140,9 +142,8 @@ def notify(title: str, body: str, url: str | None = None) -> None:
 
 
 def create_overview(url: str) -> dict:
-    proc = run_hidden(
-        ["uv", "run", "--quiet", "--script", str(TOOLS / "audio_overview.py"), "--input", url], TIMEOUT_SECONDS
-    )
+    # 期限は付けない。Windows では期限が来ても孫プロセスの終了まで待ち、成功した結果を捨てて失敗と扱ってしまう。
+    proc = run_hidden(["uv", "run", "--quiet", "--script", str(TOOLS / "audio_overview.py"), "--input", url])
     stdout = proc.stdout.decode("utf-8", "replace").strip()
     log(f"exit={proc.returncode} {stdout}")
     try:

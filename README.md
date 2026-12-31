@@ -111,7 +111,8 @@ uv run --quiet --script tools/notebook_cleanup.py --dry-run
 
 ### ブラウザのブックマークから作る（Windows）
 
-開いているページの音声概要を、Claude Code を使わずにブックマーク1回で作れる（Chrome と Vivaldi で確認）。最初に一度、次を実行して登録する。
+開いているページの音声概要を、Claude Code を使わずにブックマーク1回で作れる（Chrome と Vivaldi で確認）。最初に一度、次を実行して登録する
+（実行した場所のスクリプトが登録されるので、git worktree ではなく本体のチェックアウトで実行する）。
 
 ```bash
 uv run --quiet --script tools/audio_url_handler.py --register
