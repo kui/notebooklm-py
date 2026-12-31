@@ -22,7 +22,7 @@
 
 同時実行への備え:
 - jobs/.cleanup.lock のプロセス間ロックの中で、一覧の取得から削除までを行う。
-- 直近 COOLDOWN_SECONDS 以内に他の実行が掃除を済ませていれば、何も消さずに
+- 直近 COOLDOWN_SECONDS 以内に他の実行が掃除を済ませていて空きがあれば、何も消さずに
   {"status": "recently_cleaned"} を返す（複数のセッションが同時に上限に当たっても、二重に消さない）。
 
 NotebookLM の操作は notebooklm-py のライブラリ（NotebookLMClient）を直接使う。
@@ -143,6 +143,17 @@ def record_cleanup(deleted: list[dict]) -> None:
     os.replace(tmp, STATE_PATH)
 
 
+def is_full(notebooks: list, limit: int) -> bool:
+    """所有数が上限に達しているか。上限の1つ手前でも作成は拒否されうる。"""
+    return sum(1 for nb in notebooks if nb.is_owner) >= max(limit - 1, 0)
+
+
+async def has_room(do: Do) -> bool:
+    """空きがあるか。上限を取れないときは、掃除を重ねないようにあるとみなす。"""
+    limit = (await do(lambda c: c.settings.get_account_limits())).notebook_limit
+    return limit is None or not is_full(await do(lambda c: c.notebooks.list()), limit)
+
+
 def pick(entries: list[dict], protected: set[str], count: int) -> list[dict]:
     """audio_playback.report_for() の結果から削除するものを選ぶ。
 
@@ -179,7 +190,8 @@ async def run(count: int, dry_run: bool, played_only: bool = False) -> dict:
 async def run_with(do: Do, count: int, dry_run: bool, played_only: bool = False) -> dict:
     with cleanup_lock():
         age = last_cleanup_age()
-        if not played_only and not dry_run and age is not None and age < COOLDOWN_SECONDS:
+        recent = age is not None and age < COOLDOWN_SECONDS
+        if recent and not played_only and not dry_run and await has_room(do):
             return {"status": "recently_cleaned", "seconds_ago": round(age)}
 
         notebooks = await do(lambda c: c.notebooks.list())
